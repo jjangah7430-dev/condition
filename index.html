@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI 컨디션 분석소</title>
+<meta name="claude:search" content="학생이 수면, 피로도, 기분을 기록하고 AI 분석과 휴식 추천, 주간 리포트를 보는 컨디션 다이어리 앱. 물 마시기 기록, 1분 호흡, 취침 시간 계산, 시험 D-day, 책상 스트레칭도 있다.">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3fb;--card:#fff;--ink:#1c2850;--sub:#5d688c;--line:#d6deef;--main:#3552c9;--on:#fff;--sun:#ffd76a;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#12182d;--card:#1b2340;--ink:#eef1ff;--sub:#a9b3d6;--line:#303a60;--main:#9db0ff;--on:#12182d;--sun:#e8bd4a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#12182d;--card:#1b2340;--ink:#eef1ff;--sub:#a9b3d6;--line:#303a60;--main:#9db0ff;--on:#12182d;--sun:#e8bd4a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 'Gowun Dodum',sans-serif}
+main{max-width:520px;margin:auto;padding:12px 16px 40px}
+h1{font-size:1.7rem;margin:8px 0}h2{font-size:1.15rem;margin:0 0 10px}
+section{background:var(--card);border-radius:20px;padding:18px;margin-top:14px}
+label{display:block;margin-top:10px}
+input[type=range]{width:100%;accent-color:var(--main)}
+.row{display:flex;gap:6px}
+button{font:inherit;border:1px solid var(--line);background:none;color:var(--ink);border-radius:12px;padding:8px 4px;cursor:pointer}
+.row button{flex:1}
+button[aria-pressed=true]{background:var(--sun);border-color:var(--sun);color:#1c2850}
+.go{width:100%;margin-top:14px;background:var(--main);border-color:var(--main);color:var(--on)}
+:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+small,.sub{color:var(--sub)}
+svg{width:100%;height:auto;display:block}
+ul{padding-left:20px;margin:6px 0}
+.big{font-size:2.4rem;color:var(--main)}
+</style>
+</head>
+<body>
+<claude-header></claude-header>
+<main>
+<h1>AI 컨디션 분석소</h1>
+<div class="sub">30초만 기록하면 내 컨디션 흐름이 보여요.</div>
+
+<section>
+<h2>시험 D-day</h2>
+<div class="big" id="dday">D-?</div>
+<p id="dtip" class="sub">시험 날짜를 골라 주세요.</p>
+<label for="exam">시험 날짜</label>
+<input type="date" id="exam" style="font:inherit">
+</section>
+
+<section>
+<h2>오늘의 기록</h2>
+<label for="sleep">수면 시간 <b id="sv"></b></label>
+<input id="sleep" type="range" min="0" max="12" step="0.5" value="7">
+<label>피로도 (1 거뜬함, 5 매우 피곤)</label>
+<div class="row" id="fat"></div>
+<label>기분</label>
+<div class="row" id="mood"></div>
+<button class="go" id="save">오늘 기록 저장</button>
+<div id="msg" role="status" class="sub"></div>
+</section>
+
+<section>
+<h2>주간 리포트</h2>
+<div id="report"></div>
+</section>
+
+<section>
+<h2>분석과 추천</h2>
+<div id="ai" class="sub">기록을 저장한 뒤 분석을 눌러 보세요.</div>
+<button class="go" id="run">내 컨디션 분석하기</button>
+</section>
+
+<section>
+<h2>물 마시기</h2>
+<div>오늘 <span class="big" id="cups">0</span> 잔</div>
+<div class="row"><button id="minus">한 잔 빼기</button><button id="plus">한 잔 마셨어요</button></div>
+</section>
+
+<section>
+<h2>1분 호흡 쉼표</h2>
+<div id="breath" class="big" role="status">준비</div>
+<button class="go" id="breathe">호흡 시작</button>
+<small>어지럽거나 불편하면 멈추고 평소처럼 숨 쉬세요.</small>
+</section>
+
+<section>
+<h2>책상 스트레칭</h2>
+<p id="pose" role="status">버튼을 누르면 동작을 하나씩 안내해요.</p>
+<button class="go" id="next">스트레칭 시작</button>
+<small>천천히 움직이고, 아프면 바로 멈추세요.</small>
+</section>
+
+<section>
+<h2>언제 잘까?</h2>
+<label for="wake">내일 일어날 시간</label>
+<input type="time" id="wake" value="07:00" style="font:inherit">
+<p id="bed"></p>
+</section>
+
+<p><small>이 앱은 생활 습관 참고용이며 진단하지 않아요. 기록은 이 브라우저에만 저장돼요. 피로나 우울한 기분이 2주 이상 이어지면 보호자, 보건 선생님, 의료진과 상담하세요.</small></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const moods=['😣','🙁','😐','🙂','😄'];
+let fat=3,mood=3,logs={};
+try{logs=JSON.parse(localStorage.getItem('cond'))||{}}catch(e){}
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function choices(el,labels,get,set){
+  el.innerHTML='';
+  labels.forEach((t,i)=>{
+    const b=document.createElement('button');
+    b.textContent=t;
+    b.setAttribute('aria-pressed',get()===i+1);
+    b.onclick=()=>{set(i+1);choices(el,labels,get,set)};
+    el.appendChild(b);
+  });
+}
+const score=r=>Math.round(Math.max(0,1-Math.abs(r.s-8.5)/5)*40+(5-r.f)*7.5+(r.m-1)*7.5);
+function week(){
+  return [...Array(7)].map((_,i)=>{
+    const d=new Date();d.setDate(d.getDate()-6+i);
+    return {day:(d.getMonth()+1)+'/'+d.getDate(),r:logs[key(d)]};
+  });
+}
+const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+function report(){
+  const w=week(),rs=w.filter(x=>x.r).map(x=>x.r);
+  if(!rs.length){$('report').textContent='아직 기록이 없어요. 오늘의 기록부터 남겨 보세요.';return}
+  let bars='';
+  w.forEach((x,i)=>{
+    const px=i*50+10;
+    if(x.r){const v=score(x.r),h=v;bars+=`<rect x="${px}" y="${120-h}" width="30" height="${h}" rx="7" fill="var(--main)"/><text x="${px+15}" y="${113-h}" text-anchor="middle" font-size="12" fill="var(--ink)">${v}</text>`}
+    bars+=`<text x="${px+15}" y="138" text-anchor="middle" font-size="12" fill="var(--sub)">${x.day}</text>`;
+  });
+  $('report').innerHTML=`<div><span class="big">${Math.round(avg(rs.map(score)))}</span> / 100 평균 컨디션</div>
+  <svg viewBox="0 0 350 145" role="img" aria-label="최근 7일 컨디션 점수">${bars}</svg>
+  <div>평균 수면 ${avg(rs.map(r=>r.s)).toFixed(1)}시간, 피로도 ${avg(rs.map(r=>r.f)).toFixed(1)}, 기분 ${avg(rs.map(r=>r.m)).toFixed(1)} (${rs.length}일 기록)</div>
+  <small>점수는 수면·피로·기분으로 계산한 참고용 값이에요.</small>`;
+}
+$('sleep').oninput=()=>$('sv').textContent=$('sleep').value+'시간';
+const t=logs[key(new Date())];
+if(t){$('sleep').value=t.s;fat=t.f;mood=t.m}
+$('sleep').oninput();
+choices($('fat'),['1','2','3','4','5'],()=>fat,v=>fat=v);
+choices($('mood'),moods,()=>mood,v=>mood=v);
+$('save').onclick=()=>{
+  logs[key(new Date())]={s:+$('sleep').value,f:fat,m:mood};
+  try{localStorage.setItem('cond',JSON.stringify(logs));$('msg').textContent='저장했어요.'}
+  catch(e){$('msg').textContent='이 브라우저에는 저장할 수 없어요. 창을 닫으면 사라져요.'}
+  report();
+};
+function show(title,text,tips){
+  const box=$('ai');box.textContent='';
+  const b=document.createElement('b');b.textContent=title;
+  const p=document.createElement('p');p.textContent=text;
+  const ul=document.createElement('ul');
+  tips.forEach(x=>{const li=document.createElement('li');li.textContent=x;ul.appendChild(li)});
+  box.append(b,p,ul);
+}
+function basic(rs){
+  const tips=[];
+  if(avg(rs.map(r=>r.s))<8)tips.push('잠드는 시간을 30분 앞당겨 보세요. 청소년은 보통 8~10시간 수면이 권장돼요.');
+  if(avg(rs.map(r=>r.f))>=3.5)tips.push('50분 공부하면 10분은 일어나 스트레칭하며 쉬어 보세요.');
+  if(avg(rs.map(r=>r.m))<3)tips.push('믿는 사람에게 요즘 기분을 이야기해 보세요.');
+  if(!tips.length)tips.push('지금의 수면 시간과 휴식 리듬을 유지해 보세요.');
+  show('기본 추천','최근 7일 기록을 바탕으로 정해진 규칙에 따라 안내해요.',tips);
+}
+const samplePromise=window.claude?window.claude.use('sample').catch(()=>null):Promise.resolve(null);
+$('run').onclick=async()=>{
+  const data=week().filter(x=>x.r).map(x=>({날짜:x.day,수면시간:x.r.s,피로도_5가_가장피곤:x.r.f,기분_5가_가장좋음:x.r.m}));
+  const rs=week().filter(x=>x.r).map(x=>x.r);
+  if(!rs.length){$('ai').textContent='먼저 오늘 기록을 저장해 주세요.';return}
+  $('run').disabled=true;$('ai').textContent='분석하고 있어요…';
+  try{
+    const sample=await samplePromise;
+    if(!sample)basic(rs);
+    else{
+      const out=await sample.json('학생의 컨디션 기록이다. 진단이나 약 권유 없이 따뜻한 한국어로 답하라. 기록이 2일 이하면 변화를 단정하지 마라. 기분이 계속 낮으면 믿을 수 있는 어른과의 상담을 권하라. JSON만 출력: {"change":"컨디션 변화 분석 2~3문장","tips":["휴식·생활 습관 추천 3개"]}\n'+JSON.stringify(data));
+      show('컨디션 변화',String(out.change),(out.tips||[]).map(String));
+    }
+  }catch(e){basic(rs)}
+  $('run').disabled=false;
+};
+report();
+
+let water={};
+try{water=JSON.parse(localStorage.getItem('water'))||{}}catch(e){}
+function drink(n){
+  const k=key(new Date());
+  water[k]=Math.max(0,(water[k]||0)+n);
+  $('cups').textContent=water[k];
+  try{localStorage.setItem('water',JSON.stringify(water))}catch(e){}
+}
+drink(0);
+$('plus').onclick=()=>drink(1);
+$('minus').onclick=()=>drink(-1);
+
+let timer=null;
+function stop(text){clearInterval(timer);timer=null;$('breath').textContent=text;$('breathe').textContent='호흡 시작'}
+$('breathe').onclick=()=>{
+  if(timer){stop('준비');return}
+  let s=0;
+  const tick=()=>{
+    if(s>=60){stop('잘했어요');return}
+    const c=s%10;
+    $('breath').textContent=c<4?'들이쉬기 '+(4-c):'내쉬기 '+(10-c);
+    s++;
+  };
+  tick();timer=setInterval(tick,1000);
+  $('breathe').textContent='멈추기';
+};
+
+function bed(){
+  if(!$('wake').value){$('bed').textContent='일어날 시간을 골라 주세요.';return}
+  const [h,m]=$('wake').value.split(':').map(Number);
+  const at=hours=>{const t=(h*60+m-hours*60-15+1440)%1440;return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
+  $('bed').textContent=at(9)+' ~ '+at(8)+' 사이에 누우면 8~9시간 잘 수 있어요. (잠드는 데 15분 가정)';
+}
+$('wake').oninput=bed;
+bed();
+
+function dday(){
+  const v=$('exam').value;
+  if(!v){$('dday').textContent='D-?';$('dtip').textContent='시험 날짜를 골라 주세요.';return}
+  const n=Math.round((new Date(v+'T00:00')-new Date(key(new Date())+'T00:00'))/86400000);
+  $('dday').textContent=n>0?'D-'+n:n===0?'D-day':'D+'+(-n);
+  $('dtip').textContent=n>7?'지금부터 자는 시간을 일정하게 맞춰 보세요.':n>0?'밤샘보다 충분한 잠이 기억에 도움이 돼요.':n===0?'아침을 챙기고, 긴장되면 천천히 내쉬어 보세요.':'수고했어요. 푹 쉬어요.';
+}
+try{$('exam').value=localStorage.getItem('exam')||''}catch(e){}
+$('exam').oninput=()=>{try{localStorage.setItem('exam',$('exam').value)}catch(e){}dday()};
+dday();
+
+const poses=['어깨를 천천히 뒤로 5번 돌려요.','고개를 오른쪽, 왼쪽으로 10초씩 부드럽게 기울여요.','깍지 낀 손을 앞으로 뻗고 10초 유지해요.','일어나서 팔을 위로 뻗고 10초 기지개를 켜요.','눈을 감고 20초 쉬어요.'];
+let step=-1;
+$('next').onclick=()=>{
+  step++;
+  if(step>=poses.length){step=-1;$('pose').textContent='끝났어요. 잘했어요.';$('next').textContent='다시 하기';return}
+  $('pose').textContent=(step+1)+'/'+poses.length+' '+poses[step];
+  $('next').textContent=step===poses.length-1?'마치기':'다음 동작';
+};
+</script>
+</body>
+</html>
